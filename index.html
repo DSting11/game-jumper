@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>:(</title>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html, body {
+      width:100%; height:100%; overflow:hidden;
+      background:#1046a0;
+      user-select:none; cursor:none;
+    }
+
+    /* scanlines */
+    body::after {
+      content:''; position:fixed; inset:0; pointer-events:none; z-index:60;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 2px,
+        rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px
+      );
+    }
+
+    /* top bar Windows style */
+    #winbar {
+      position:fixed; top:0; left:0; right:0;
+      background:rgba(0,0,0,0.18);
+      border-bottom:1px solid rgba(255,255,255,0.1);
+      padding: 7px clamp(28px,10vw,140px);
+      display:flex; align-items:center; gap:14px; z-index:20;
+    }
+    #winbar-logo {
+      font-family:'Segoe UI',Arial,sans-serif;
+      font-size:clamp(9px,1vw,12px);
+      color:rgba(255,255,255,0.45); letter-spacing:3px; text-transform:uppercase;
+    }
+    #winbar-sep { width:1px; height:13px; background:rgba(255,255,255,0.18); }
+    #winbar-err {
+      font-family:'Courier New',monospace;
+      font-size:clamp(8px,0.85vw,10px);
+      color:rgba(255,255,255,0.28); letter-spacing:0.5px;
+    }
+
+    /* main layout */
+    #screen {
+      position:relative; width:100%; height:100%;
+      display:flex; flex-direction:column;
+      align-items:flex-start; justify-content:center;
+      padding: clamp(60px,12vh,130px) clamp(28px,10vw,140px) clamp(28px,6vh,60px);
+      z-index:10;
+    }
+
+    #sad {
+      font-size:clamp(60px,12vw,138px);
+      font-family:'Segoe UI',Arial,sans-serif;
+      font-weight:100; color:#fff; line-height:1;
+      margin-bottom:clamp(14px,2.5vh,32px);
+    }
+
+    #main-text {
+      font-family:'Segoe UI',Arial,sans-serif;
+      font-size:clamp(15px,2vw,24px);
+      font-weight:300; color:#fff; line-height:1.55;
+      max-width:56%; margin-bottom:8px;
+    }
+
+    #sub-text {
+      font-family:'Segoe UI',Arial,sans-serif;
+      font-size:clamp(10px,1.1vw,13px);
+      color:rgba(255,255,255,0.62);
+      line-height:1.9; margin-bottom:22px; max-width:52%;
+    }
+
+    #stop-code {
+      font-family:'Courier New',monospace;
+      font-size:clamp(8px,0.85vw,11px);
+      color:rgba(255,255,255,0.38);
+      letter-spacing:0.5px; margin-bottom:18px;
+    }
+
+    #progress-row { display:flex; align-items:center; gap:18px; margin-bottom:10px; }
+    #pct {
+      font-family:'Segoe UI',Arial,sans-serif;
+      font-size:clamp(26px,4.5vw,52px);
+      font-weight:300; color:#fff;
+    }
+    #spinner {
+      font-family:'Courier New',monospace;
+      font-size:clamp(20px,3.6vw,42px);
+      color:#fff; width:1.2ch; display:inline-block;
+    }
+
+    #bar-wrap {
+      width:min(320px,52vw); height:3px;
+      background:rgba(255,255,255,0.14); border-radius:2px; overflow:hidden;
+    }
+    #bar-fill {
+      height:100%; width:0%;
+      background:rgba(255,255,255,0.88);
+      box-shadow:0 0 9px rgba(255,255,255,0.55);
+      border-radius:2px; transition:width .1s linear;
+    }
+
+    /* kernel panic side panel */
+    #kernel-panel {
+      position:absolute;
+      right:clamp(18px,4vw,70px); top:50%; transform:translateY(-50%);
+      font-family:'Courier New',monospace;
+      font-size:clamp(7px,0.78vw,10px);
+      color:rgba(255,255,255,0.2);
+      line-height:1.65; white-space:pre;
+      border-left:1px solid rgba(255,255,255,0.09);
+      padding-left:16px; max-width:32%;
+    }
+
+    /* bottom kernel dump */
+    #kernel-dump {
+      position:fixed; bottom:0; left:0; right:0;
+      font-family:'Courier New',monospace;
+      font-size:clamp(7px,0.72vw,9px);
+      color:rgba(255,255,255,0.16);
+      line-height:1.6; white-space:pre-wrap;
+      padding:7px clamp(28px,10vw,140px) 9px;
+      border-top:1px solid rgba(255,255,255,0.07);
+      background:rgba(0,0,0,0.14); z-index:20;
+    }
+
+    /* blackout */
+    #blackout {
+      position:fixed; inset:0; background:#000;
+      opacity:0; pointer-events:none; z-index:999;
+      transition:opacity 1.8s ease-in;
+    }
+    #blackout.go { opacity:1; pointer-events:all; }
+
+    /* final message */
+    #final-msg {
+      position:fixed; inset:0;
+      display:flex; align-items:center; justify-content:center;
+      z-index:1000; opacity:0; pointer-events:none;
+      transition:opacity 1.4s ease-in;
+    }
+    #final-msg.show { opacity:1; }
+    #final-msg span {
+      font-family:'Courier New',monospace;
+      font-size:clamp(15px,2.5vw,30px);
+      color:#fff; letter-spacing:3px; text-align:center;
+      text-shadow:0 0 28px rgba(255,255,255,0.28);
+      animation:flicker 6s ease-in-out infinite;
+    }
+    @keyframes flicker {
+      0%,100%{opacity:1} 87%{opacity:1} 88%{opacity:.15} 89%{opacity:1} 93%{opacity:.6} 94%{opacity:1}
+    }
+  </style>
+</head>
+<body>
+
+<div id="winbar">
+  <div id="winbar-logo">Windows</div>
+  <div id="winbar-sep"></div>
+  <div id="winbar-err">STOP: 0x000000F4 (0xDAD15000, 0xC0000034, 0x00000000) — DANIS.SYS</div>
+</div>
+
+<div id="screen">
+  <div id="sad">:(</div>
+  <div id="main-text" id="main-text"></div>
+  <div id="sub-text">
+    Recovering the file, dont close this.<br>
+    Error: <strong style="color:rgba(255,255,255,0.85)">FILE_CORRUPT_IRQL_NOT_LESS_OR_EQUAL</strong>
+  </div>
+  <div id="stop-code">*** STOP: 0xDAD15000 *** — generating crash dump, please wait...</div>
+  <div id="progress-row">
+    <div id="pct">0%</div>
+    <div id="spinner">|</div>
+  </div>
+  <div id="bar-wrap"><div id="bar-fill"></div></div>
+
+  <div id="kernel-panel">[ 0.000000] Kernel panic - not syncing
+[ 0.000001] CPU: 0 PID: 1 Comm: init
+[ 0.000002] VFS: Cannot mount root fs
+[ 0.000003] on unknown-block (0,0)
+[ 0.000004] Call Trace:
+[ 0.000005]  dump_stack+0x4d/0x72
+[ 0.000006]  panic+0xe8/0x2ad
+[ 0.000007]  mount_block_root+0x22d
+[ 0.000008]  prepare_namespace+0x14d
+[ 0.000009]  kernel_init_freeable+0x2e7
+[ 0.000010]  kernel_init+0xe/0x110
+[ 0.000011]  ret_from_fork+0x35/0x40
+[ 0.000012] ---[ end Kernel panic ]---
+[ 0.000013] FILE_NODE corruption at
+[ 0.000014] addr 0xDAD15000+0x0038
+[ 0.000015] RIP: ffffffff81a2c3f0
+[ 0.000016] RSP: 0018:ffff88003bc03d48
+[ 0.000017] Modules: danis.ko [corrupt]
+[ 0.000018] BUG: unable to handle kernel
+[ 0.000019] paging request at 0xDAD15000
+[ 0.000020] IP: danis_fs_read+0x3c/0xa0</div>
+</div>
+
+<div id="kernel-dump">Physical memory dump complete.  memory_address=0xDAD15000  segment_fault=TRUE  irq_level=DISPATCH_LEVEL  |  DANIS.SYS — ADDRESS danis+0x00013d80 base at danis+0x00010000  datestamp 4d68e0bb  |  beginning of crash  E/AndroidRuntime: FATAL EXCEPTION: main  Process: com.danis.system, PID: 1337  java.lang.RuntimeException: Unable to recover FileNode  at android.app.ActivityThread.main(ActivityThread.java:DAD15)</div>
+
+<div id="blackout"></div>
+<div id="final-msg"><span>Your files cant be recovered, bye bye..</span></div>
+
+<script>
+  function getDevice() {
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua))  return 'iPhone';
+    if (/iPad/.test(ua))    return 'iPad';
+    if (/Android/.test(ua)) {
+      const m = ua.match(/;\s*([^;)]+)\s*Build\//);
+      return m ? m[1].trim().split(' ').slice(0,3).join(' ') : 'Android Device';
+    }
+    if (/Windows NT (10|11)/.test(ua)) return 'Windows PC';
+    if (/Windows NT 6\.3/.test(ua))    return 'Windows 8.1 PC';
+    if (/Windows NT 6\.1/.test(ua))    return 'Windows 7 PC';
+    if (/Windows/.test(ua))            return 'Windows PC';
+    if (/Mac OS X/.test(ua))           return 'MacBook';
+    if (/CrOS/.test(ua))               return 'Chromebook';
+    if (/Linux/.test(ua))              return 'Linux PC';
+    return 'Device';
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function main() {
+    document.getElementById('main-text').textContent =
+      `Your ${getDevice()} files are corrupted and cannot be loaded.`;
+
+    const pct     = document.getElementById('pct');
+    const spinner = document.getElementById('spinner');
+    const barFill = document.getElementById('bar-fill');
+    const frames  = ['|', '/', '—', '\\'];
+    let fi = 0;
+    const N = 99, dt = 4000 / N;
+
+    for (let i = 0; i <= N; i++) {
+      pct.textContent     = i + '%';
+      spinner.textContent = frames[fi++ % 4];
+      barFill.style.width = (i / 99 * 100) + '%';
+      await sleep(dt + Math.random() * 14);
+    }
+
+    await sleep(1000); // stuck at 99%
+
+    // blackout fade
+    const bo = document.getElementById('blackout');
+    bo.classList.add('go');
+    await sleep(1900);
+
+    // final message
+    document.getElementById('final-msg').classList.add('show');
+  }
+
+  window.addEventListener('load', main);
+</script>
+</body>
+</html>
